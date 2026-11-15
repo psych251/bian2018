@@ -80,8 +80,9 @@ original_b <- c(est = -0.483, low = -0.807, high = -0.165)
 ## Project links
 
 - **Original paper:** Bian, L., Leslie, S.-J., & Cimpian, A. (2018). Evidence of bias against girls and women in contexts that emphasize intellectual ability. *American Psychologist, 73*(9), 1139–1153. https://doi.org/10.1037/amp0000427
-- **Preregistration:** [OSF registration] (https://osf.io/59yxn) *(registered 2026-11-02, before final data collection)*
-- **Live experiment:** <https://stanforduniversity.qualtrics.com/jfe/form/SV_b1xkilAyjiKAVPE> (take the study exactly as participants did)
+- **Preregistration:** [OSF registration](https://osf.io/59yxn) *(registered 2026-11-02, before final data collection)*
+- **Live experiment - Phase 1:** <https://stanforduniversity.qualtrics.com/jfe/form/SV_b1xkilAyjiKAVPE> (take the study exactly as participants did)
+- **Live experiment - Phase 2:** <https://stanforduniversity.qualtrics.com/jfe/form/SV_9zU1pUoLZv7F4TY> (take the study exactly as participants did)
 - **Repository:** <https://github.com/psych251/bian2018.git> (experiment code, data, and this report)
 :::
 
@@ -95,6 +96,8 @@ I used AI to help debug errors I was getting on my Terminal when I was cloning t
 | Claude-Sonnet-5-5 | Created code to anonymize qualtrics survey responses | I reviewed the output and ensured that it ran and rendered properly |
 | Claude-Sonnet-5-5 | Created code for power analysis based on original study and Phase 1 results | I reviewed the output and ensured that it aligned with class budgetary constraints |
 | Claude-Sonnet-5-5 | I used Claude to help me push my updated changes to Github | I reviewed the changes and made sure the updated versions were pushed |
+| Claude-Sonnet-5-5 | I used Claude to conduct a robustness check of my Phase 1 results and analysis code | I reviewed the changes and made sure the updated versions were pushed |
+| Claude-Sonnet-5-5 | I used Claude to write javascript for my qualtrics survey to help sentences appear 1 at a time in the job description | I piloted the survey myself to make sure it appeared in the way I planned |
 
 I wrote all of the text in this report myself. AI tools were not used to write, rewrite or
 paraphrase it, and were not used to generate, alter, or impute any participant data. I take full
@@ -127,8 +130,17 @@ read_phase <- function(id) {
   raw <- read_csv(raw_path, col_types = cols(.default = "c"), show_col_types = FALSE) |>
     slice(-(1:2)) |>                    # Qualtrics adds a question-text row and an ImportId row
     filter(Status == "IP Address")      # drops "Survey Preview" responses
+  if (nrow(raw) == 0) return(NULL)      # file exists but holds no real responses yet
 
   recode_cond <- function(x) if_else(x == "control", "effort", x)
+
+  # Referral columns. Phase 1 has two referrals; Phase 2 has four. The referee-gender column is
+  # called ref_gen_k for referrals 1-2 and ref_gender_k for 3-4 in the Phase 2 survey, so look
+  # for either name. Referee race (ref_race_k) exists only in Phase 2.
+  ref_gender_col <- function(k) intersect(c(paste0("ref_gen_", k), paste0("ref_gender_", k)), names(raw))[1]
+  ref_ks          <- Filter(function(k) !is.na(ref_gender_col(k)), 1:4)
+  ref_gender_cols <- map_chr(ref_ks, ref_gender_col)
+  has_ref_race    <- all(paste0("ref_race_", ref_ks) %in% names(raw))
 
   # One row per person
   participants <- raw |>
@@ -141,21 +153,27 @@ read_phase <- function(id) {
       manipulation_check = memory_check,   # Qualtrics column name
       answered_randomly = str_detect(random, "^Yes") %in% TRUE,
       random_blank   = is.na(random),     # left the "answered randomly?" question empty
-      n_referrals    = (!is.na(ref_gen_1)) + (!is.na(ref_gen_2)),
+      n_referrals    = rowSums(!is.na(raw[ref_gender_cols])),   # 2 in Phase 1, up to 4 in Phase 2
       same_referral  = same_referral == "TRUE"   # computed in anonymize.R, which drops the names
     )
 
-  # One row per referral (each person made two)
-  trials <- raw |>
-    transmute(participant_id = ResponseId, condition = recode_cond(condition),
-              ref_gen_1, ref_gen_2) |>
-    pivot_longer(c(ref_gen_1, ref_gen_2), names_to = "trial", values_to = "referee_gender") |>
-    transmute(participant_id, condition,
-              trial = if_else(trial == "ref_gen_1", 1L, 2L),
-              referee_gender,
-              nominated_woman = case_when(referee_gender == "Female" ~ 1L,
-                                          referee_gender == "Male"   ~ 0L,
-                                          TRUE ~ NA_integer_))
+  # One row per referral (two per person in Phase 1, four in Phase 2)
+  trials <- map_dfr(ref_ks, function(k) {
+    tibble(participant_id = raw$ResponseId, condition = recode_cond(raw$condition), trial = k,
+           referee_gender = raw[[ref_gender_col(k)]],
+           referee_race   = if (has_ref_race) raw[[paste0("ref_race_", k)]] else NA_character_)
+  }) |>
+    arrange(match(participant_id, raw$ResponseId), trial) |>
+    mutate(nominated_woman = case_when(referee_gender == "Female" ~ 1L,
+                                       referee_gender == "Male"   ~ 0L,
+                                       TRUE ~ NA_integer_),
+           # Black vs. any other race; "Prefer not to say" and unanswered stay missing (Phase 2)
+           nominated_black = case_when(referee_race == "Black" ~ 1L,
+                                       referee_race %in% c("White", "Asian", "Mixed", "Other") ~ 0L,
+                                       TRUE ~ NA_integer_)) |>
+    select(participant_id, condition, trial, referee_gender, nominated_woman,
+           any_of(c("referee_race", "nominated_black"))) |>
+    (\(x) if (has_ref_race) x else select(x, -any_of(c("referee_race", "nominated_black"))))()
 
   errors   <- tibble()
   complete <- participants |> filter(completed)
@@ -276,7 +294,7 @@ A possible extension of this work is to examine whether race moderates the brill
 
 ### Power analysis
 
-The original study found a small effect of approximately d = .213 (converted from the reported log-odds coefficient, b = -0.483, 95% CI [-0.807, -0.165]) with N = 347. Using the original proportions (40.5% vs. 52.5% female referrals), I conducted an a priori power analysis in G*Power 3.1 (Faul, et al., 2009) for an exact test of the difference between two independent proportions (α = .042, one-tailed, power = .802), which indicated a required sample of N = 458. Because of class budget constraints, I will use the original study's sample size of N = 347.
+The original study found a small effect of approximately d = .27 (converted from the reported log-odds coefficient, b = -0.483, 95% CI [-0.807, -0.165]) with N = 347. Using the original proportions (40.5% vs. 52.5% female referrals), I conducted an a priori power analysis in G*Power 3.1 (Faul, et al., 2009) for an exact test of the difference between two independent proportions (α = .042, one-tailed, power = .802), which indicated a required sample of N = 458. Because of class budget constraints, I will use the original study's sample size of N = 347.
 
 
 ### Planned sample
@@ -330,7 +348,7 @@ All analyses will follow procedures as closely aligned with the original article
 Following the original study, referrals (0 = man, 1 = woman) were analyzed with a Bayesian multilevel logistic regression, with referrals nested within participants. 
 
 ## Exclusions 
-Participants were excluded from analyses if they resided outside of the United states, reported during debriefing that they had not paid attention, or did not provide any referrals or provided the same referrals every time. "Participants were also excluded if they (a) selected none of the characteristics relevant to their condition, or (b) selected one or more characteristics relevant to the other condition (e.g., 'high IQ' in the control condition). 
+Participants were excluded from analyses if they attempted the survey more than once, resided outside of the United states, reported during debriefing that they had not paid attention, reported answering randomly, or did not provide any referrals or provided the same referrals every time. "Participants were also excluded if they (a) selected none of the characteristics relevant to their condition, or (b) selected one or more characteristics relevant to the other condition (e.g., 'high IQ' in the control condition). 
 
 ### Differences from the original study
 
@@ -349,14 +367,7 @@ A pilot study was conducted on Prolific with 5 participants. The median completi
 
 ### Methods addendum (post data collection)
 
-As planned, 347 participants were recruited from Prolific. Participants were excluded who returned to the survey after completing it once, reported answering randomly, failed the manipulation check, referred the same person twice, were under 18, or did not live in the United States. After these exclusions, 243 participants were retained, with n = 94 in the Brilliance condition and n = 130 in the control condition. Because the manipulation check led to high attrition, an exploratory analysis was conducted with participants (N = 330) who failed the manipulation check but met all other inclusion criteria. There were 164 participants in the brilliance condition and 166 in the control condition. 
-
-
-
-::: {.callout-tip icon=false}
-
-:::
-
+367 participants were recruited from Prolific. Before analysis, we excluded 9 participants (18 responses) that took the study more than once. Of the 366 completions, 23 reported answering randomly and 13 more gave the same referral twice, leaving 330 participants (164 Brilliance, 166 control) who met every inclusion criterion except the manipulation check. After these exclusions, 224 participants were retained, with n = 94 in the Brilliance condition and n = 130 in the control condition. Because the manipulation check led to high attrition, an exploratory analysis was conducted with participants (N = 330) who failed the manipulation check but met all other inclusion criteria. There were 164 participants in the brilliance condition and 166 in the control condition. 
 #### Actual sample
 
 ```{r}
@@ -441,10 +452,7 @@ bind_rows(keep_no_check |> mutate(Sample = "Without manipulation check"),
 ```
 
 #### Deviations from the preregistered plan
-None. 
-::: {.callout-tip icon=false}
-
-:::
+The registered code defined a single analysis sample with the manipulation check exclusions. The sensitivity analysis without the manipulation check, which was described in the Pilot B text, was implemented in code after registration. Additionally, we preregistered comparing our results to the original mode, which includes participant gender and a stereotype predictor. Because we did not measure stereotypes in this replication, we later refit the original data using the replication's model (condition x participant gender, with a random intercept for participant) so the estimates would be comparable. Both estimates are included in the results. 
 
 ## Results
 
@@ -494,14 +502,23 @@ for (nm in c("With manipulation check", "Without manipulation check")) {
 }
 
 # 3. Condition effect next to the original's
+# The original's published b = -0.483 comes from a model that also had a stereotype predictor.
+# For a like-for-like benchmark, refit the original data with the replication's model.
+orig_matched <- brm(nominated_woman ~ brilliance_c * female_c + (1 | subj),
+                    data = orig_raw, family = bernoulli(),
+                    prior = set_prior("normal(0,1)", class = "b"),
+                    chains = 4, iter = 5000, warmup = 2500, control = list(adapt_delta = .99),
+                    seed = 251, file = "fits/original_matched", file_refit = "on_change",
+                    refresh = 0, silent = 2)
 est_row <- function(f, study) {
   if (is.null(f)) return(NULL)
   est <- fixef(f)["brilliance_c", ]
   tibble(Study = study, b = est[["Estimate"]], `95% CrI low` = est[["Q2.5"]], `95% CrI high` = est[["Q97.5"]])
 }
 bind_rows(
-  tibble(Study = "Original", b = original_b[["est"]],
+  tibble(Study = "Original, as published", b = original_b[["est"]],
          `95% CrI low` = original_b[["low"]], `95% CrI high` = original_b[["high"]]),
+  est_row(orig_matched, "Original, refit with the replication's model"),
   est_row(fit_with,    "Phase 1: with manipulation check"),
   est_row(fit_without, "Phase 1: without manipulation check")
 ) |>
@@ -563,20 +580,23 @@ comparison_plot(Original = original,
                 `Phase 1: without manipulation check` = rep_counts_no_check)
 ```
 
-### Exploratory analyses
 
 ## Discussion
 
 
 ### Summary of replication attempt
 
-Bian et al. (2018) Study 1 showed that women were referred less often in the brilliance condition than the control condition (b = -0.48, 95% CrI [-0.81, -0.17]). The replication partially replicated these findings. Women were referred less often under the brilliance condition in the same direction as the original, but the effect was about half the size (b = -0.20, 95% CrI [-0.60, 0.20]) with the manipulation check and b = -0.24, 95% CrI [-0.57, 0.08] without it. Since the replication intervals include zero and also the original estimate, the data are therefore consistent with a smaller effect or with no effect, and do not distinguish between them. 
+Bian et al. (2018) Study 1 showed that women were referred less often in the brilliance condition than the control condition (b = -0.48, 95% CrI [-0.81, -0.17]). The original study's published estimate (b = -0.48) came from a model that also included a stereotype predictor, which we did not measure. To compare similar modes, we refit the original authors' open data using the same model as our replication (condition x participant gender, with a random intercept for participant). This matched benchmark is b = -0.45, 95% CrI [-0.76, -0.13]. 
+
+The replication partially replicated these findings. Women were referred less often under the brilliance condition in the same direction as the original, but the effect was roughly half the size (b = -0.20, 95% CrI [-0.60, 0.20]) with the manipulation check and b = -0.24, 95% CrI [-0.57, 0.08] without it. Since the replication intervals include zero and also the original estimate, the data are therefore consistent with a smaller effect or with no effect, and do not distinguish between them. 
 
 
 ### Commentary
-Exploratory analyses showed that the brilliance effect did not differ by participant gender. There was, however, a main effect of gender, such that women were more likely to refer other women more often than men did, regardless of condition (b = 1.14, 95% CrI [0.75, 1.53] among participants who passed the manipulation check). Although we followed the original experimental paradigm closely, we observed a smaller effect in the same direction rather than the same effect. The sample also differed from the original. In the replication, participants were recruited on Prolific rather than Mechanical Turk and were gender balanced. There were no other differences between the studies that are likely to have influenced the results. The original authors were contacted about the high attrition from the manipulation check, but no response was received. 
+Exploratory analyses showed a main effect of gender, such that women were more likely to refer other women more often than men did, regardless of condition (b = 1.14, 95% CrI [0.75, 1.53]) among participants who passed the manipulation check. Although we followed the original experimental paradigm closely, we observed a smaller effect in the same direction rather than the same effect. The sample also differed from the original. In the replication, participants were recruited on Prolific rather than Mechanical Turk and were gender balanced. There were no other differences between the studies that are likely to have influenced the results. The original authors were contacted about the high attrition from the manipulation check, but no response was received. 
 
-:::
+The pass rates for the exclusion check were unequal between participants in the brilliance versus effort condition. Approximately 78% of participants in the effort condition, while 57% of participants in the brilliance condition passed. Participants in the briliance condition were most likely to fail the manipulation check were most likely to fail by ticking an effort item. For example, 31% of participants in the brilliance condition selected "Highly motivated." 
+
+Referrals from participants who selected no-binary or "prefer not to say for gender (and the 5 referrals who didn't identify as either male or female) could not be included in the models, so the models use 441 (with manipulation check) and 650 (without manipulation check) referrals, compared with 443 and 654 in the descriptive tables. 
 
 # Phase 2: Extension
 
@@ -588,18 +608,17 @@ There are several possible reasons why Phase 1 did not reproduce the original re
 
 ## Changes from Phase 1
 
-::: {.callout-tip icon=false}
-
 | # | Category | Phase 1 | Phase 2 | Why |
 |---|---|---|---|---|
 | 1 | Sample | U.S. adults on Prolific of any ethnicity; 330 analyzed participants (about 67% White, 22% Black | U.S. adults on Prolific who identify as Black or White; 164 analyzed participants (82 per condition) | Allows exploratory tests of whether the race of the participant related to who is referred, and whether the brilliance effect differs by race. |
-| 2 | Instructions | The job description was shown on one screen | The description is shown one or two sentences at a time, and participants step through with a 5-secodn timer on each part | In Phase 1, 122 of 366 participants failed the manipulation check, mostly by ticking an item from teh wrong condition. Requiring participatns to read the whole description should raise the pass rate. |
-| 3 | Trials | 2 referrals per participant | 4 referrals per participant | More referrals per person give more data from each participant, which reduces the number of participants needed for the same power. |
+| 2 | Instructions | The job description was shown on one screen | The description is shown one or two sentences at a time, and participants step through with a 5-second timer on each part | In Phase 1, 122 of 366 participants failed the manipulation check, mostly by ticking an item from the wrong condition. Requiring participants to read the whole description should raise the pass rate. |
+| 3 | Instructions | The job description was shown in one font| The key phrases from the job description are bolded in alignment with the manipulation check | In Phase 1, 122 of 366 participants failed the manipulation check, mostly by ticking an item from the wrong condition. Bolding the key phrases included in the manipulation check should raise the pass rate. |
+| 4 | Trials | 2 referrals per participant | 4 referrals per participant | More referrals per person give more data from each participant, which reduces the number of participants needed for the same power. |
 
 Everything not listed above is identical to Phase 1.
 
 ## Power and sample
-A power analysis for a difference between two independent proportions  (α = .05, two-tailed, power = .802) indicated a required sample of about 640 referrals in total (321 per condition). Because each participant in Phase 2 will make four referrals, and after a small adjustment for clustering of referrals within participants (within-person correlation of about 0.005, estimated from Phase 1), this corresponds to about 164 analyzed participants (82 per condition). 
+A power analysis for a difference between two independent proportions  (α = .05, two-sided, power = .802) indicated a required sample of about 640 referrals in total (321 per condition). Because each participant in Phase 2 will make four referrals, and after a small adjustment for clustering of referrals within participants (within-person correlation of about 0.005, estimated from Phase 1), this corresponds to about 164 analyzed participants (82 per condition). 
 
 
 ```{r}
@@ -668,6 +687,8 @@ if (exists("fit_without") && !is.null(fit_without)) {
 ## Analysis plan
 The confirmatory analysis for Phase 2 will be the same as Phase 1, with the key analysis of interest being the referrals that were analyzed with Bayesian multilevel regression analyses. The exclusion rule is unchanged from Phase 1. Participants are excluded if they do not reside in the United States, are under 18, report answering randomly, give no referrals or the same referral more than once, take the study more than once, or fail the manipulation check. The same model without the manipulation check exclusion will be reported as a secondary analysis. A pooled estimate across Phase 1 and Phase 2 will be reported as exploratory. 
 
+We test the directional hypothesis that the Brilliance condition lowers the log-odds of referring a woman (b < 0). We treat the replication as successful if the 95% credible interval for the condition effect excludes 0 in the original direction. Otherwise, we describe the result as inconclusive or consistent with a smaller or null effect, using the original estimate as a benchmark. 
+
 Exploratory analyses will examine whether participant gender and race (Black vs. White) are related to who is referred, and whether the brilliance effect differs by gender or race. 
 
 ## Results
@@ -690,27 +711,162 @@ if (!have_phase2) {
 ```{r}
 #| label: phase2-results
 #| eval: !expr have_phase2
-p2_counts <- risky_counts(phase2)
+# Sample and manipulation-check pass rate (the Phase 2 changes #2 and #3 aim to raise it)
+p2_counts <- women_counts(phase2)
 p2_stats  <- diff_ci(p2_counts)
-cat(sprintf("Phase 2: %d started, %d completed, %d analysed.\n",
-            nrow(phase2$participants), nrow(phase2$complete), nrow(phase2$keep)))
+cat(sprintf("Phase 2: %d started, %d completed, %d analysed with the manipulation check, %d without it.\n",
+            nrow(phase2$participants), nrow(phase2$complete), nrow(phase2$keep), nrow(phase2$keep_no_check)))
 if (!is.null(p2_stats)) {
   p_text <- if (p2_stats$p < 0.001) "p < .001" else sprintf("p = %.3f", p2_stats$p)
-  cat(sprintf("Key comparison: %.0f points [%.0f, %.0f], chi-square(1) = %.2f, %s.\n",
+  cat(sprintf("Key comparison (stand-in test that ignores clustering): %.0f points [%.0f, %.0f], chi-square(1) = %.2f, %s.\n",
               100 * p2_stats$estimate, 100 * p2_stats$ci_low, 100 * p2_stats$ci_high,
               p2_stats$statistic, p_text))
 }
 ```
 
 ```{r}
+#| label: phase2-pass-rate
+#| eval: !expr have_phase2
+# Manipulation-check pass rate among completers who met the other criteria, by phase and condition
+bind_rows(
+  if (have_data) phase1$keep_no_check |> mutate(Phase = "Phase 1"),
+  phase2$keep_no_check |> mutate(Phase = "Phase 2")
+) |>
+  group_by(Phase, condition) |>
+  summarise(Participants = n(), Passed = sum(passed_manipulation_check),
+            `Pass rate` = scales::percent(Passed / Participants, accuracy = 1), .groups = "drop") |>
+  knitr::kable(caption = "Manipulation-check pass rate among participants who met every other inclusion criterion.")
+```
+
+```{r}
+#| label: phase2-models
+#| eval: !expr have_phase2
+# Phase 2 models. Same confirmatory model as Phase 1 (condition x participant gender, random
+# intercept per participant, normal(0,1) prior on the coefficients), now with four referrals per
+# person. `vars` are the 0/1 participant predictors in the formula; all predictors are mean-centred
+# on the rows actually used by the model (rows with a missing predictor are dropped first).
+participant_vars <- function(df) {
+  df |> mutate(female = case_when(str_starts(gender, "Woman") ~ 1, str_starts(gender, "Man") ~ 0, TRUE ~ NA_real_),
+               black  = case_when(ethnicity == "Black" ~ 1, ethnicity == "White" ~ 0, TRUE ~ NA_real_))
+}
+model_data <- function(d, sample, vars, outcome) {
+  keep_df <- participant_vars(d[[sample]]) |> select(participant_id, gender, ethnicity, female, black)
+  dat <- d$trials |>
+    filter(participant_id %in% keep_df$participant_id) |>
+    left_join(keep_df, by = "participant_id") |>
+    mutate(brilliance = as.numeric(condition == "brilliance")) |>
+    filter(!is.na(.data[[outcome]]), if_all(all_of(vars), ~ !is.na(.x)))
+  for (v in c("brilliance", vars)) dat[[paste0(v, "_c")]] <- dat[[v]] - mean(dat[[v]])
+  dat
+}
+fit_p2 <- function(d, sample, rhs, vars, fit_file, outcome = "nominated_woman") {
+  dat <- model_data(d, sample, vars, outcome)
+  if (n_distinct(dat$brilliance) < 2 || any(map_int(vars, ~ n_distinct(dat[[.x]])) < 2)) {
+    message(fit_file, ": model not run: need both conditions and both levels of each participant predictor.")
+    return(NULL)
+  }
+  dir.create("fits", showWarnings = FALSE)
+  brm(as.formula(paste(outcome, "~", rhs, "+ (1 | participant_id)")),
+      data = dat, family = bernoulli(),
+      prior = set_prior("normal(0,1)", class = "b"),
+      chains = 4, iter = 5000, warmup = 2500, control = list(adapt_delta = .99),
+      seed = 251, file = fit_file, file_refit = "on_change", refresh = 0, silent = 2)
+}
+# Condition coefficient, 95% CrI and the posterior probability that it is negative
+coef_table <- function(f, term, label) {
+  if (is.null(f)) return(NULL)
+  est <- fixef(f)[term, ]
+  tibble(Model = label, Term = term, b = est[["Estimate"]], `95% CrI low` = est[["Q2.5"]],
+         `95% CrI high` = est[["Q97.5"]],
+         `P(b < 0)` = mean(as_draws_df(f)[[paste0("b_", term)]] < 0),
+         Referrals = nobs(f))
+}
+
+# Confirmatory (with the manipulation check) and secondary (without it)
+p2_fit_with    <- fit_p2(phase2, "keep",          "brilliance_c * female_c", "female", "fits/phase2")
+p2_fit_without <- fit_p2(phase2, "keep_no_check", "brilliance_c * female_c", "female", "fits/phase2_no_check")
+bind_rows(
+  coef_table(p2_fit_with,    "brilliance_c", "Phase 2: with manipulation check (confirmatory)"),
+  coef_table(p2_fit_without, "brilliance_c", "Phase 2: without manipulation check (secondary)")
+) |> knitr::kable(digits = 3, caption = "Phase 2 condition effect (brilliance vs. effort) on the log-odds of referring a woman.")
+if (!is.null(p2_fit_with)) print(summary(p2_fit_with), digits = 3)
+```
+
+### Phase 2 exploratory analyses: race
+
+```{r}
+#| label: phase2-race-descriptives
+#| eval: !expr have_phase2
+# Women referred, and Black referees, by participant race and condition (analysed participants,
+# with the manipulation check)
+p2_race <- phase2$trials |>
+  filter(participant_id %in% phase2$keep$participant_id) |>
+  left_join(participant_vars(phase2$keep) |> select(participant_id, ethnicity), by = "participant_id") |>
+  filter(ethnicity %in% c("Black", "White"))
+p2_race |>
+  group_by(`Participant race` = ethnicity, condition) |>
+  summarise(Participants = n_distinct(participant_id), Referrals = n(),
+            `% women referred`  = scales::percent(mean(nominated_woman, na.rm = TRUE), accuracy = 1),
+            `% Black referees`  = scales::percent(mean(nominated_black, na.rm = TRUE), accuracy = 1),
+            .groups = "drop") |>
+  knitr::kable(caption = "Phase 2: referral outcomes by participant race and condition (raw, ignores clustering).")
+p2_race |>
+  count(`Participant race` = ethnicity, `Referee race` = referee_race) |>
+  group_by(`Participant race`) |>
+  mutate(`% of referrals` = scales::percent(n / sum(n), accuracy = 1)) |>
+  knitr::kable(caption = "Phase 2: race of the referees each group of participants referred.")
+```
+
+```{r}
+#| label: phase2-race-models
+#| eval: !expr have_phase2
+# (1) Do participant gender and race relate to referring a woman, and does the brilliance effect
+#     differ by gender or by race?  (black_c: Black = 1, White = 0)
+p2_fit_race <- fit_p2(phase2, "keep", "brilliance_c * (female_c + black_c)", c("female", "black"), "fits/phase2_race")
+# (2) Does participant race relate to referring a Black person, and does that depend on condition?
+p2_fit_race_ref <- fit_p2(phase2, "keep", "brilliance_c * black_c", "black", "fits/phase2_race_referee",
+                          outcome = "nominated_black")
+if (!is.null(p2_fit_race)) {
+  fixef(p2_fit_race) |> as.data.frame() |> rownames_to_column("Term") |>
+    select(Term, b = Estimate, `95% CrI low` = Q2.5, `95% CrI high` = Q97.5) |>
+    knitr::kable(digits = 3, caption = "Exploratory: referring a woman, by condition, participant gender and participant race (log-odds).")
+}
+if (!is.null(p2_fit_race_ref)) {
+  fixef(p2_fit_race_ref) |> as.data.frame() |> rownames_to_column("Term") |>
+    select(Term, b = Estimate, `95% CrI low` = Q2.5, `95% CrI high` = Q97.5) |>
+    knitr::kable(digits = 3, caption = "Exploratory: referring a Black person (vs. any other race), by condition and participant race (log-odds).")
+}
+```
+
+### Phase 2 pooled with Phase 1 (exploratory)
+
+```{r}
+#| label: phase2-pooled
+#| eval: !expr have_phase2 && have_data
+# Phase 1 (two referrals per person) and Phase 2 (four) stacked, analysed participants with the
+# manipulation check. phase_c lets the overall rate of referring a woman differ between phases.
+pooled <- list(trials = bind_rows(phase1$trials |> mutate(phase = 0), phase2$trials |> mutate(phase = 1)),
+               keep   = bind_rows(phase1$keep |> mutate(phase = 0), phase2$keep |> mutate(phase = 1)))
+pooled_dat <- model_data(pooled, "keep", "female", "nominated_woman") |>   # trials already carry `phase`
+  mutate(phase_c = phase - mean(phase))
+pooled_fit <- brm(nominated_woman ~ brilliance_c * female_c + phase_c + (1 | participant_id),
+                  data = pooled_dat, family = bernoulli(),
+                  prior = set_prior("normal(0,1)", class = "b"),
+                  chains = 4, iter = 5000, warmup = 2500, control = list(adapt_delta = .99),
+                  seed = 251, file = "fits/pooled", file_refit = "on_change", refresh = 0, silent = 2)
+coef_table(pooled_fit, "brilliance_c", "Phase 1 + Phase 2 pooled") |>
+  knitr::kable(digits = 3, caption = "Exploratory pooled estimate of the condition effect (log-odds).")
+```
+
+```{r}
 #| label: fig-phase2
 #| eval: !expr have_phase2
-#| fig-cap: "Percentage choosing the risky program in each frame: original study, Phase 1 replication, and Phase 2 extension. Error bars are 95% confidence intervals."
+#| fig-cap: "Percentage of referrals who were women in each condition: original study, Phase 1 replication, and Phase 2 extension. Error bars are 95% confidence intervals that ignore clustering within participants."
 #| fig-width: 8
 #| fig-height: 4
 comparison_plot(Original = original,
-                `Phase 1: replication` = if (have_data) risky_counts(phase1),
-                `Phase 2: extension` = risky_counts(phase2))
+                `Phase 1: replication` = if (have_data) women_counts(phase1),
+                `Phase 2: extension` = women_counts(phase2))
 ```
 
 ## Discussion
