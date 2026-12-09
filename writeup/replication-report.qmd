@@ -17,30 +17,6 @@ execute:
   message: true
 ---
 
-<!--
-PSYCH 251 replication report template.
-
-Every project uses this structure so that reports are comparable across the class. They
-become public supplementary material, so write for a reader who has the original paper but
-not your repository.
-
-The project has two phases, and so does this report:
-  Phase 1, the replication. Introduction and Methods are written, critiqued and preregistered
-           BEFORE data collection; the Methods addendum, Results and Discussion after it.
-  Phase 2, the extension. Proposed after Phase 1 (Rationale, Changes from Phase 1, Power and
-           sample, Analysis plan), then run, with its own Results and Discussion.
-The AI use statement and the Key statistics table sit at the top and are kept current
-throughout. Follow the Extension guidelines page on Canvas for Phase 2.
-
-Render this file at every stage. Before a phase has data, its results say so and skip
-themselves; during Pilot A the Phase 1 results run on pilot data, which is the point of Pilot A.
-
-Grey "Guidance" boxes are instructions. Delete each one once you have written that section.
-The code is wired to the template's demo experiment (the framing problem). Replace the demo
-specifics with your study's as you go: the experiment ids, the original study's numbers, the
-exclusion rule, and the key comparison.
--->
-
 ```{r}
 #| label: setup
 #| include: false
@@ -80,15 +56,14 @@ original_b <- c(est = -0.483, low = -0.807, high = -0.165)
 ## Project links
 
 - **Original paper:** Bian, L., Leslie, S.-J., & Cimpian, A. (2018). Evidence of bias against girls and women in contexts that emphasize intellectual ability. *American Psychologist, 73*(9), 1139–1153. https://doi.org/10.1037/amp0000427
-- **Preregistration:** [OSF registration](https://osf.io/59yxn) *(registered 2026-11-02, before final data collection)*
+- **Preregistration - Phase 1:** [OSF registration](https://osf.io/59yxn) *(registered 2026-11-02, before final data collection)*
+- **Preregistration - Phase 2:** [OSF registration](https://osf.io/b349t) *(registered 2026-11-29, before final data collection)*
 - **Live experiment - Phase 1:** <https://stanforduniversity.qualtrics.com/jfe/form/SV_b1xkilAyjiKAVPE> (take the study exactly as participants did)
 - **Live experiment - Phase 2:** <https://stanforduniversity.qualtrics.com/jfe/form/SV_9zU1pUoLZv7F4TY> (take the study exactly as participants did)
 - **Repository:** <https://github.com/psych251/bian2018.git> (experiment code, data, and this report)
 :::
 
 # AI use statement
-I used AI to help debug errors I was getting on my Terminal when I was cloning the Github repository to my local device folders. 
-
 | Tool and model | What it was used for | How you checked the output |
 |---|---|---|
 | Claude-Opus-5-5 | Debugging clone code from repo | I reviewed the output and typed the code in on my own into the terminal |
@@ -96,8 +71,9 @@ I used AI to help debug errors I was getting on my Terminal when I was cloning t
 | Claude-Sonnet-5-5 | Created code to anonymize qualtrics survey responses | I reviewed the output and ensured that it ran and rendered properly |
 | Claude-Sonnet-5-5 | Created code for power analysis based on original study and Phase 1 results | I reviewed the output and ensured that it aligned with class budgetary constraints |
 | Claude-Sonnet-5-5 | I used Claude to help me push my updated changes to Github | I reviewed the changes and made sure the updated versions were pushed |
-| Claude-Sonnet-5-5 | I used Claude to conduct a robustness check of my Phase 1 results and analysis code | I reviewed the changes and made sure the updated versions were pushed |
+| Claude-Sonnet-5-5 | I used Claude to conduct a robustness check of my Phase 1 results and analysis code | I reviewed the changes to code and made sure the report was rendered. |
 | Claude-Sonnet-5-5 | I used Claude to write javascript for my qualtrics survey to help sentences appear 1 at a time in the job description | I piloted the survey myself to make sure it appeared in the way I planned |
+| Claude-Sonnet-5-5 | I used Claude to suggest edits to my prose for any grammar errors or typos. | I reviewed all the changes and implemented only those that were appropriate into the text on my own. |
 
 I wrote all of the text in this report myself. AI tools were not used to write, rewrite or
 paraphrase it, and were not used to generate, alter, or impute any participant data. I take full
@@ -270,7 +246,8 @@ bind_rows(
   fmt_row("Original", diff_ci(original)),
   fmt_row("Phase 1: with manipulation check", if (have_data) diff_ci(women_counts(phase1))),
   fmt_row("Phase 1: without manipulation check", if (have_data) diff_ci(women_counts(phase1, "keep_no_check"))),
-  fmt_row("Phase 2: extension", if (have_phase2) diff_ci(women_counts(phase2)))
+  fmt_row("Phase 2: with manipulation check", if (have_phase2) diff_ci(women_counts(phase2))),
+  fmt_row("Phase 2: without manipulation check", if (have_phase2) diff_ci(women_counts(phase2, "keep_no_check")))
 ) |>
   knitr::kable(align = "lrlllr",
                caption = "Key comparison: difference in the percentage of referrals who were women, brilliance minus effort. N is referrals. This is a stand-in test that ignores clustering; the multilevel model below is the key test.")
@@ -348,7 +325,7 @@ All analyses will follow procedures as closely aligned with the original article
 Following the original study, referrals (0 = man, 1 = woman) were analyzed with a Bayesian multilevel logistic regression, with referrals nested within participants. 
 
 ## Exclusions 
-Participants were excluded from analyses if they attempted the survey more than once, resided outside of the United states, reported during debriefing that they had not paid attention, reported answering randomly, or did not provide any referrals or provided the same referrals every time. "Participants were also excluded if they (a) selected none of the characteristics relevant to their condition, or (b) selected one or more characteristics relevant to the other condition (e.g., 'high IQ' in the control condition). 
+Participants were excluded from analyses if they attempted the survey more than once, resided outside of the United States, reported during debriefing that they answered randomly, or did not provide any referrals or provided the same referrals every time. "Participants were also excluded if they (a) selected none of the characteristics relevant to their condition, or (b) selected one or more characteristics relevant to the other condition (e.g., 'high IQ' in the control condition). 
 
 ### Differences from the original study
 
@@ -358,7 +335,7 @@ The primary differences between the original study and the planned replication a
 | Aspect | Original study | This replication | Expected to matter? |
 |---|---|---|---|
 | Sample |U.S. adults on Amazon Mechanical Turk| U.S. adults recruited on Prolific | No. |
-| Sample |U.S. adults on Amazon Mechanical Turk| Gendered balanced U.S. adults recruited on Prolific | No. |
+| Sample |U.S. adults on Amazon Mechanical Turk| Gender-balanced U.S. adults recruited on Prolific | No. |
 | Setting | Online, unsupervised, on the participant's own computer | Online, unsupervised, on the participant's own computer | No. |
 | Measures included | Referrals, stereotypes, interest, open-ended justifications | Referrals | Unlikely. The unstandardized coefficient may be slightly impacted without controlling for stereotype scores but not likely. |
 
@@ -457,9 +434,9 @@ The registered code defined a single analysis sample with the manipulation check
 ## Results
 
 ### Data preparation
+The data were exported from Qualtrics and anonymized. The data were reshaped to one row per referral, with referee gender coded as 1 for women and 0 for men. Participant gender was also recoded as 1 for women and 0 for men, and the condition and participant gender were mean-centered. Referrals from participants who chose another gender option (aside from men or women) or did not report gender were excluded from the models.
 
-
-### Confirmatory analysis
+### Phase 1 Confirmatory analysis
 
 ```{r}
 #| label: confirmatory
@@ -525,7 +502,7 @@ bind_rows(
   knitr::kable(digits = 3, caption = "Condition effect (brilliance vs. effort) on the log-odds of referring a woman.")
 ```
 
-### Replication assessment
+### Phase 1 Replication assessment
 
 ```{r}
 #| label: comparison
@@ -586,7 +563,7 @@ comparison_plot(Original = original,
 
 ### Summary of replication attempt
 
-Bian et al. (2018) Study 1 showed that women were referred less often in the brilliance condition than the control condition (b = -0.48, 95% CrI [-0.81, -0.17]). The original study's published estimate (b = -0.48) came from a model that also included a stereotype predictor, which we did not measure. To compare similar modes, we refit the original authors' open data using the same model as our replication (condition x participant gender, with a random intercept for participant). This matched benchmark is b = -0.45, 95% CrI [-0.76, -0.13]. 
+Bian et al. (2018) Study 1 showed that women were referred less often in the brilliance condition than the control condition (b = -0.48, 95% CrI [-0.81, -0.17]). The original study's published estimate (b = -0.48) came from a model that also included a stereotype predictor, which we did not measure. To compare similar models, we refit the original authors' open data using the same model as our replication (condition x participant gender, with a random intercept for participant). This matched benchmark is b = -0.45, 95% CrI [-0.76, -0.13]. 
 
 The replication partially replicated these findings. Women were referred less often under the brilliance condition in the same direction as the original, but the effect was roughly half the size (b = -0.20, 95% CrI [-0.60, 0.20]) with the manipulation check and b = -0.24, 95% CrI [-0.57, 0.08] without it. Since the replication intervals include zero and also the original estimate, the data are therefore consistent with a smaller effect or with no effect, and do not distinguish between them. 
 
@@ -594,16 +571,18 @@ The replication partially replicated these findings. Women were referred less of
 ### Commentary
 Exploratory analyses showed a main effect of gender, such that women were more likely to refer other women more often than men did, regardless of condition (b = 1.14, 95% CrI [0.75, 1.53]) among participants who passed the manipulation check. Although we followed the original experimental paradigm closely, we observed a smaller effect in the same direction rather than the same effect. The sample also differed from the original. In the replication, participants were recruited on Prolific rather than Mechanical Turk and were gender balanced. There were no other differences between the studies that are likely to have influenced the results. The original authors were contacted about the high attrition from the manipulation check, but no response was received. 
 
-The pass rates for the exclusion check were unequal between participants in the brilliance versus effort condition. Approximately 78% of participants in the effort condition, while 57% of participants in the brilliance condition passed. Participants in the briliance condition were most likely to fail the manipulation check were most likely to fail by ticking an effort item. For example, 31% of participants in the brilliance condition selected "Highly motivated." 
+The pass rates for the exclusion check were unequal between participants in the brilliance versus effort condition. Approximately 78% of participants in the effort condition, while 57% of participants in the brilliance condition passed. Participants in the brilliance condition were most likely to fail the manipulation check and were most likely to fail by ticking an effort item. For example, 31% of participants in the brilliance condition selected "Highly motivated." 
 
-Referrals from participants who selected no-binary or "prefer not to say for gender (and the 5 referrals who didn't identify as either male or female) could not be included in the models, so the models use 441 (with manipulation check) and 650 (without manipulation check) referrals, compared with 443 and 654 in the descriptive tables. 
+Referrals from participants who selected non-binary or "prefer not to say for gender (and the 5 referrals who didn't identify as either male or female) could not be included in the models, so the models use 441 (with manipulation check) and 650 (without manipulation check) referrals, compared with 443 and 654 in the descriptive tables. 
+
+After conducting a robustness check of Phase 1, we refit the original study's model without the stereotype-endorsement predictor, because we did not measure it in the replication. With this change, the original model's estimate of the brilliance effect is b = -0.45, 95% CrI [-0.76, -0.13]. The Phase 1 estimates (b = -0.20 with the manipulation check and b = -0.24 without it) were in the same direction but about half this size, and their intervals included zero. 
 
 # Phase 2: Extension
 
 **Track:** Best-practices rescue 
 
 ## Rationale
-There are several possible reasons why Phase 1 did not reproduce the original result. First, the study was a single vignette study, which is often harder to replicate. Effects from a single study are often overestimated and tend to shrink on replication. Also, In the original study, additional participants were recruited so that 347 remained after exclusions fro the manipulation check. Because of budget constraints, we could not do this, so we recruited a fixed sample and applied exclusions afterward, leaving fewer analyzed participants (330 without the check and 224 with it) and wider intervals. Fourth, the original sample was collected using Amazon Mechanical Turk in 2018, whereas we used a gender-balanced Prolific sample in 2026. Participants today may be more aware of implicit stereotypes and more sensitive to small differences in wording, which could change how they respond. Because the estimate trended in the same direction but was smaller and less certain, we interpret the result as a partial replication rather than a failure. 
+There are several possible reasons why Phase 1 did not reproduce the original result. First, the study was a single vignette study, which is often harder to replicate. Effects from a single study are often overestimated and tend to shrink on replication. Also, in the original study, additional participants were recruited so that 347 remained after exclusions from the manipulation check. Because of budget constraints, we could not do this, so we recruited a fixed sample and applied exclusions afterward, leaving fewer analyzed participants (330 without the check and 224 with it) and wider intervals. Fourth, the original sample was collected using Amazon Mechanical Turk in 2018, whereas we used a gender-balanced Prolific sample in 2026. Participants today may be more aware of implicit stereotypes and more sensitive to small differences in wording, which could change how they respond. Because the estimate trended in the same direction but was smaller and less certain, we interpret the result as a partial replication rather than a failure. 
 
 
 ## Changes from Phase 1
@@ -691,7 +670,14 @@ We test the directional hypothesis that the Brilliance condition lowers the log-
 
 Exploratory analyses will examine whether participant gender and race (Black vs. White) are related to who is referred, and whether the brilliance effect differs by gender or race. 
 
+
+## Phase 2 Methods Addendum (post-data collection)
+In Phase 2, I attempted to “rescue” my Phase 1 replication of Bian et al. (2018), Experiment 1. A total of 165 participants completed the survey in Prolific, none of whom took the study more than once. I excluded 19 participants who reported answering randomly (or left that question blank), 1 who did not refer anyone, and 5 who gave the same referral more than once. 34 more participants failed the manipulation check (1 selected no trait from their own condition and 33 selected a trait from the other condition), leaving a final sample of 106 participants. Therefore, we were underpowered to detect an effect, as we were preregistered to recruit at least 164 participants. The final sample included 57 women and 49 men; 57 White and 49 Black participants, and 54 participants in the Effort condition and 52 in the Brilliance condition. I also ran exploratory analyses on the 140 participants who met all exclusion criteria except the manipulation check.
+
 ## Results
+
+### Data preparation
+The data were exported from Qualtrics and anonymized. The data were reshaped to one row per referral, with referee gender coded as 1 for women and 0 for men. Participant gender was also recoded as 1 for women and 0 for men, and the condition and participant gender were mean-centered. Referrals from participants who chose another gender option (aside from men or women) or did not report gender were excluded from the models. Additionally, referee race was coded 1 for Black and 0 for White, Asian, Mixed, or Other. If participants selected "Prefer not to say", this was treated as a missing value. Participant race was coded as 1 for Black and 0 for White. Each predictor was mean-centered on the rows used in each model.
 
 ```{r}
 #| label: phase2-notice
@@ -861,20 +847,80 @@ coef_table(pooled_fit, "brilliance_c", "Phase 1 + Phase 2 pooled") |>
 ```{r}
 #| label: fig-phase2
 #| eval: !expr have_phase2
-#| fig-cap: "Percentage of referrals who were women in each condition: original study, Phase 1 replication, and Phase 2 extension. Error bars are 95% confidence intervals that ignore clustering within participants."
+#| fig-cap: "Percentage of referrals who were women in each condition: original study, Phase 1 replication, and Phase 2 extension (Phase 1 and Phase 2 shown for participants who passed the manipulation check). Error bars are 95% confidence intervals that ignore clustering within participants."
 #| fig-width: 8
 #| fig-height: 4
 comparison_plot(Original = original,
-                `Phase 1: replication` = if (have_data) women_counts(phase1),
-                `Phase 2: extension` = women_counts(phase2))
+                `Phase 1: with manipulation check` = if (have_data) women_counts(phase1),
+                `Phase 2: with manipulation check` = women_counts(phase2))
+```
+
+```{r}
+#| label: first-referral
+#| eval: !expr have_phase2 && have_data
+# Exploratory: does the brilliance effect show up in the FIRST referral (before any consistency
+# with, or reaction to, earlier referrals) and fade in later ones? Each study is split into the
+# first referral and the later ones. The first referral has one row per person, so the model
+# needs no random intercept. Phase 1 and Phase 2 use analysed participants who passed the
+# manipulation check. Not preregistered.
+position_dat <- bind_rows(
+  orig_raw |> transmute(study = "Original", participant_id = as.character(subj), trial,
+                        brilliance = brilliance, nominated_woman),
+  phase1$trials |> filter(participant_id %in% phase1$keep$participant_id) |>
+    transmute(study = "Phase 1", participant_id, trial,
+              brilliance = as.numeric(condition == "brilliance"), nominated_woman),
+  phase2$trials |> filter(participant_id %in% phase2$keep$participant_id) |>
+    transmute(study = "Phase 2", participant_id, trial,
+              brilliance = as.numeric(condition == "brilliance"), nominated_woman)
+) |>
+  filter(!is.na(nominated_woman)) |>
+  mutate(study = factor(study, levels = c("Original", "Phase 1", "Phase 2")),
+         position = if_else(trial == 1, "First referral", "Later referrals"))
+
+# % women referred by study, referral position and condition
+position_dat |>
+  group_by(study, position, condition = if_else(brilliance == 1, "Brilliance", "Effort")) |>
+  summarise(referrals = n(), pct_women = round(100 * mean(nominated_woman), 1), .groups = "drop") |>
+  pivot_wider(names_from = condition, values_from = c(referrals, pct_women)) |>
+  mutate(difference = pct_women_Brilliance - pct_women_Effort) |>
+  knitr::kable(caption = "Percentage of referrals who were women, by study, referral position and condition (exploratory).")
+
+# Condition effect on the first referral only (one row per person), same prior as the main models
+first_fits <- map(levels(position_dat$study), function(s) {
+  d <- position_dat |> filter(study == s, trial == 1) |>
+    mutate(brilliance_c = brilliance - mean(brilliance))
+  dir.create("fits", showWarnings = FALSE)
+  brm(nominated_woman ~ brilliance_c, data = d, family = bernoulli(),
+      prior = set_prior("normal(0,1)", class = "b"),
+      chains = 4, iter = 5000, warmup = 2500, control = list(adapt_delta = .99),
+      seed = 251, file = paste0("fits/first_referral_", gsub(" ", "", tolower(s))),
+      file_refit = "on_change", refresh = 0, silent = 2)
+})
+map2_dfr(first_fits, levels(position_dat$study),
+         ~ coef_table(.x, "brilliance_c", paste(.y, "- first referral only"))) |>
+  knitr::kable(digits = 3, caption = "Exploratory: condition effect (brilliance vs. effort) on the log-odds of referring a woman, first referral only.")
 ```
 
 ## Discussion
 
+### Summary of results
+In Phase 1, the brilliance effect was in the same direction as in the original study, with women referred less often in the Brilliance condition, but it was less than half the original’s size when the manipulation check was applied (b = -0.20, 95% CrI [-0.60, 0.20]) and about half without it (b = -0.24, 95% CrI [-0.57, 0.08]). Both intervals include zero and the original estimate (b = -0.48), so the data are consistent with either a smaller effect or no effect and cannot distinguish between them. Therefore, the original findings did not replicate. In Phase 2, the effects as again in the same direction but smaller still (b = -0.10, 95% CrI [-0.50, 0.29]). Without the manipulation check exclusion, it was close to zero (b = -0.05, OR = 0.95, 95% CrI [-0.39, 0.30]). 
+
+I also conducted several exploratory analyses. First, I tested whether the effect of condition differed by participant race. I found no clear interaction (b = 0.31, 95% CrI [-0.47, 1.09]). However, participant race strongly predicted referee race: Black participants referred a Black person in 61% of their referees compared with 7% for White participants (b = 3.30, 95% CrI [2.59, 4.06]), so people were more likely to refer others from their own racial group. Second, I examined whether the changes to the manipulation (bolding key phrases and showing each line of the job description one at a time with a 5-second delay) raised the pass rate on the manipulation check. The pass rate rose from 57% in Phase 1 to 72% in Phase 2 in the Brilliance condition, and stayed about the same in the Effort condition (78% to 79%). Because the effect did not become larger despite this improvement, failing the manipulation check is unlikely to be the main reason for the weak effect, and may, in fact, reflect a broader theoretical issue. Third, I pooled Phase 1 and Phase 2 (328 participants, 862 referrals). The pooled effect was negative but small and uncertain (b = -0.15, 95% CrI [-0.43, 0.13]; OR = 0.86, 95% CrI [0.65, 1.14]). The original estimate fell just outside the interval.
+
+### Commentary 
+There are several possible reasons why neither phase replicated the original. First, I may have been underpowered. In Phase 1, many participants were excluded for failing the manipulation check, and in Phase 2, the final sample of 106 was smaller than planned. Phase 2 may have also caused survey fatigue, because participants gave four referrals, and later referrals may have been less carefully considered. 
+
+Second, the original effect may have been concentrated in the first referral. In the original data, 52.2% of first referrals in the Effort condition were women, compared with 33.7% in the Brilliance condition (-18.5 percentage points). For later referrals, the corresponding figures were 52.5% and 49.1% (-3.4 points). Neither phase showed a clear first-referral effect, although the intervals were wide and included zero. The Phase 2 interval included the original first-referral estimate, but the Phase 1 interval did not. 
+
+Third, the job description did not name a field, in the original or in either replication. The original was conducted in 2018 and my studies in 2026, and participants may now be more aware of gender bias given the current political climate. A description that names a more clearly stereotyped field, such as engineering or math, might show the effect more clearly than a generic one. 
+
+### Limitations and Future Directions 
+This study has several limitations. First, in Phase 2 I increased the number of referrals from two to four per person, which may have caused survey fatigue. Second, I did not name a specific field in the vignette, and future work could do so to see whether the effect is more readily observed. Third, although the manipulation check pass rate improved in Phase 2, it is hard to produce replicable results from a single-vignette study. Future work could make the manipulation more immersive, for example by having participants play a hiring manager who reviews two  candidate profiles and a job description and then makes a choice. 
+
 # Data and code availability
 
 The experiment code, the anonymized data, and the code that produces every number in this
-report are available at <https://github.com/psych251/your-repo>. The experiment itself can be
-taken at <https://psych251.github.io/your-repo/>. The data contain no names, email addresses,
+report are available at <https://github.com/psych251/bian2018.git>. The Phase 1 experiment itself can be taken at <https://stanforduniversity.qualtrics.com/jfe/form/SV_b1xkilAyjiKAVPE> and the Phase 2 experiment can be taken at <https://stanforduniversity.qualtrics.com/jfe/form/SV_9zU1pUoLZv7F4TY>. The data contain no names, email addresses,
 IP addresses, or Prolific IDs; the file linking participants to their Prolific IDs is kept
 privately for payment and is not shared.
