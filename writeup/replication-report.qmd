@@ -281,6 +281,8 @@ I plan to recruit a sample of 347 US residents who are ages 18 or older on Proli
 
 ### Materials
 
+Participants were randomly exposed to one of two job descriptions. In the "effort" condition, participants read about a job that required "outstanding work ethic," "sustained dedication," "consistent effort," and "continual passion." In the "brilliance" condition, participants read about a job that required "high IQ," "superior reasoning skills," "natural intelligence," and "inherent aptitude." 
+
 ## Manipulation 
 
 "Participants were asked to imagine that they are working for “a big company” that is 'looking to fill a couple of positions in their workforce.' They were then
